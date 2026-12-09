@@ -25,7 +25,8 @@ function generateSlug(nombre: string): string {
     .normalize("NFD").replace(/\p{Mn}/gu, "").toLowerCase()
     .replace(/[^a-z0-9\s]/g, "").trim().split(/\s+/).slice(0, 2);
   const random = Math.random().toString(36).slice(2, 6);
-  return `${words.join("-")}-${random}`;
+  const base = words.join("-").slice(0, 45).replace(/-+$/, "") || "cv";
+  return `${base}-${random}`;
 }
 
 interface ExperienciaEntry { puesto: string; empresa: string; periodo: string; descripcion: string; }
@@ -662,7 +663,7 @@ export async function POST(req: NextRequest) {
     };
 
     if (editSlug) {
-      await supabaseAdmin.from("cvs").update({
+      const { error: updateError } = await supabaseAdmin.from("cvs").update({
         nombre, puesto,
         ciudad: body.ciudad || null,
         email: body.email || null,
@@ -671,11 +672,12 @@ export async function POST(req: NextRequest) {
         cv_text: cv,
         form_data: savedFormData,
       }).eq("slug", editSlug).eq("user_id", verifiedUserId);
+      if (updateError) throw new Error(`CV update failed: ${updateError.message}`);
       return NextResponse.json({ cv, slug: editSlug });
     }
 
     const slug = generateSlug(nombre);
-    await supabaseAdmin.from("cvs").insert({
+    const { error: insertError } = await supabaseAdmin.from("cvs").insert({
       slug, nombre, puesto,
       ciudad: body.ciudad || null,
       email: body.email || null,
@@ -685,6 +687,7 @@ export async function POST(req: NextRequest) {
       form_data: savedFormData,
       user_id: verifiedUserId,
     });
+    if (insertError) throw new Error(`CV insert failed: ${insertError.message}`);
 
     return NextResponse.json({ cv, slug });
   } catch (error) {

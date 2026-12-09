@@ -60,7 +60,8 @@ export const generateSchema = z.object({
   anosExperiencia:   z.string().max(10).optional(),
   idiomaFormulario:  z.enum(["es", "en", "fr"]).optional(),
   idiomaCv:          z.enum(["en", "fr"]).optional(),
-  editSlug:          z.string().max(50).optional(),
+  // Older slugs weren't length-capped, so accept longer ones when editing.
+  editSlug:          z.string().max(200).optional(),
   userId:            z.string().uuid().optional(),
 });
 
