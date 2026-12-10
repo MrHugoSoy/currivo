@@ -158,6 +158,7 @@ export default function CartaPage() {
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
         <Navbar />
         <div style={{ minHeight: "100vh", background: "var(--surface-dark)", display: "flex", alignItems: "center", justifyContent: "center" }}>
+          <h1 style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" }}>Carta de presentación con IA</h1>
           <div style={{ width: 22, height: 22, borderRadius: "50%", border: "2px solid rgba(255,255,255,.1)", borderTopColor: "#7dd4a0", animation: "spin .65s linear infinite" }} />
         </div>
       </>
@@ -218,10 +219,10 @@ export default function CartaPage() {
           <div className="carta-wrap" style={{ maxWidth: 1320, margin: "0 auto", padding: "0 40px" }}>
 
             {/* Label row */}
-            <div style={{ fontSize: 10, letterSpacing: "2.5px", textTransform: "uppercase", color: "rgba(255,255,255,.2)", fontWeight: 500, marginBottom: 32, display: "flex", alignItems: "center", gap: 12 }}>
+            <h1 style={{ fontSize: 10, letterSpacing: "2.5px", textTransform: "uppercase", color: "rgba(255,255,255,.2)", fontWeight: 500, marginBottom: 32, display: "flex", alignItems: "center", gap: 12 }}>
               ✉ Carta de presentación con IA
               <span style={{ flex: 1, height: 1, background: "rgba(255,255,255,.07)", display: "block" }} />
-            </div>
+            </h1>
 
             <div className="carta-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24, alignItems: "start" }}>
 

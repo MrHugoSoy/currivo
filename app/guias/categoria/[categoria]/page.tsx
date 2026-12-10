@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const label = CATEGORIES[categoria];
   if (!label) return {};
   return {
-    title: `${label} — Guías de CV | resumika`,
+    title: `${label} — Guías de CV`,
     description: `Guías prácticas sobre ${label.toLowerCase()} para crear tu CV profesional y conseguir trabajo.`,
     alternates: { canonical: `https://resumika.com/guias/categoria/${categoria}` },
   };

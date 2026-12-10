@@ -5,7 +5,8 @@ import Footer from "@/components/Footer";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Crear CV · resumika",
+  title: "Crear CV",
+  alternates: { canonical: "https://resumika.com/crear" },
   description: "Genera tu currículum profesional con IA en menos de 3 minutos.",
 };
 

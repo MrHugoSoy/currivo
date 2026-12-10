@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const guia = getGuia(slug);
   if (!guia) return {};
-  const title = `${guia.title} | resumika`;
+  const title = guia.seoTitle ?? guia.title;
   return {
     title,
     description: guia.description,
@@ -31,6 +31,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       description: guia.description,
       url: `https://resumika.com/guias/${slug}`,
       siteName: "resumika",
+      images: ["/opengraph-image"],
       locale: guia.country === "mexico" ? "es_MX" : "es_MX",
       type: "article",
       publishedTime: guia.publishedAt,

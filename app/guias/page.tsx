@@ -5,7 +5,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "Guías de CV | resumika",
+  title: "Guías de CV",
   description: "Guías prácticas para crear tu CV para México, Canadá y EE.UU. Aprende el formato correcto, qué incluir y cómo pasar los filtros ATS.",
   alternates: { canonical: "https://resumika.com/guias" },
 };

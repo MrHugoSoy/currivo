@@ -3,7 +3,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "Nosotros | resumika",
+  title: "Nosotros",
   description: "resumika es una plataforma hecha en México para ayudar a profesionales a presentar su experiencia con el formato que cada mercado laboral espera.",
   alternates: { canonical: "https://resumika.com/nosotros" },
 };

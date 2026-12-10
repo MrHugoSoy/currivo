@@ -15,8 +15,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     .select("nombre, puesto, ciudad")
     .eq("slug", slug)
     .single();
-  if (!data) return { title: "CV no encontrado · resumika.com" };
-  const title = `${data.nombre} — ${data.puesto} | resumika`;
+  if (!data) return { title: "CV no encontrado" };
+  const title = `${data.nombre} — ${data.puesto}`;
   const description = `CV profesional de ${data.nombre}, ${data.puesto}${data.ciudad ? ` en ${data.ciudad}` : ""}. Creado con resumika.com.`;
   return {
     title,

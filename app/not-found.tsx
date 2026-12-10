@@ -3,7 +3,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "Página no encontrada | resumika",
+  title: "Página no encontrada",
   description: "La página que buscas no existe.",
 };
 

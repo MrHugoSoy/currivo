@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Política de Privacidad · resumika.com",
+  title: "Política de Privacidad",
   description: "Conoce cómo resumika.com recopila, usa y protege tus datos personales conforme a la legislación mexicana.",
 };
 

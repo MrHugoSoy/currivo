@@ -4,6 +4,7 @@ import matter from "gray-matter";
 
 export interface GuiaFrontmatter {
   title: string;
+  seoTitle?: string; // <title> corto; el H1 usa title
   description: string;
   slug: string;
   publishedAt: string;

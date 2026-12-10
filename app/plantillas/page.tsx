@@ -11,7 +11,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "Plantillas de CV | resumika",
+  title: "Plantillas de CV",
   description: "Elige entre 6 plantillas de currículum profesional. Clásico, Moderno, Ejecutivo, Compacto, Minimalista y Oscuro — todas optimizadas para ATS.",
   alternates: { canonical: "https://resumika.com/plantillas" },
 };

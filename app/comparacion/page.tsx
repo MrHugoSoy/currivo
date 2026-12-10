@@ -3,7 +3,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "resumika vs. Canva, Kickresume, Zety, Resume.io y Teal | resumika",
+  title: { absolute: "resumika vs. Canva, Zety, Kickresume y más" },
   description: "Comparación de precios y funciones entre resumika y otros generadores de CV populares: Canva, Kickresume, Zety, Resume.io y Teal.",
   alternates: { canonical: "https://resumika.com/comparacion" },
 };

@@ -4,7 +4,6 @@ import Navbar from "@/components/Navbar";
 import Hero from "@/components/Hero";
 import HowItWorks from "@/components/HowItWorks";
 import WhoItsFor from "@/components/WhoItsFor";
-import Testimonials from "@/components/Testimonials";
 import Pricing from "@/components/Pricing";
 import FAQ from "@/components/FAQ";
 import { FAQ_JSONLD } from "@/lib/faqData";
@@ -46,11 +45,6 @@ const jsonLd = {
       "url": "https://resumika.com",
       "name": "resumika",
       "description": "Generador de CV con Inteligencia Artificial para México, USA y Canadá",
-      "potentialAction": {
-        "@type": "SearchAction",
-        "target": { "@type": "EntryPoint", "urlTemplate": "https://resumika.com/crear" },
-        "query-input": "required name=search_term_string",
-      },
     },
     {
       "@type": "SoftwareApplication",
@@ -91,7 +85,6 @@ export default async function Home() {
         <Hero />
         <HowItWorks />
         <WhoItsFor />
-        <Testimonials />
         <Pricing currency={currency} />
         <FAQ />
         <CTASection />

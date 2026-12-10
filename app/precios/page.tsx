@@ -5,7 +5,7 @@ import Pricing from "@/components/Pricing";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "Precios — resumika",
+  title: "Precios",
   description: "Planes de resumika: genera tu CV profesional con IA gratis o desbloquea CVs ilimitados. Sin suscripción, pago único.",
   alternates: { canonical: "https://resumika.com/precios" },
   openGraph: {
@@ -13,6 +13,7 @@ export const metadata: Metadata = {
     description: "Genera tu primer CV gratis. Plan Pro con CVs ilimitados por pago único.",
     url: "https://resumika.com/precios",
     siteName: "resumika",
+    images: ["/opengraph-image"],
   },
 };
 

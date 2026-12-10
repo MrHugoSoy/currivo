@@ -11,7 +11,6 @@ export const metadata: Metadata = {
   description: "Genera tu currículum profesional con IA en menos de 3 minutos. Para México, USA y Canadá.",
   keywords: ["curriculum vitae", "CV profesional", "resume IA", "currículum México", "resume Canada", "carta de presentación", "generador de cv gratis"],
   metadataBase: new URL("https://resumika.com"),
-  alternates: { canonical: "https://resumika.com" },
   openGraph: {
     title: "resumika — Generador de CV con IA",
     description: "Genera tu CV profesional con IA en menos de 3 minutos. Gratis para México, USA y Canadá.",

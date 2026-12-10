@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Términos y Condiciones · resumika.com",
+  title: "Términos y Condiciones",
   description: "Términos y condiciones de uso del servicio resumika.com — generador de CVs con inteligencia artificial.",
 };
 

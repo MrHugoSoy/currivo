@@ -5,9 +5,9 @@ export default function Hero() {
   return (
     <>
       <style>{`
-        .hero-wrap { max-width: 1320px; margin: 0 auto; padding: 120px 64px 80px; display: grid; grid-template-columns: 1.1fr 1fr; gap: 64px; align-items: center; }
+        .hero-wrap { max-width: 1320px; margin: 0 auto; padding: 120px 64px 80px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 64px; align-items: center; }
         .hero-preview { position: relative; }
-        @media (max-width: 900px) {
+        @media (max-width: 1024px) {
           .hero-wrap { grid-template-columns: 1fr; padding: 96px 24px 56px; gap: 40px; }
           .hero-preview { display: none; }
         }
@@ -42,16 +42,9 @@ export default function Hero() {
           </div>
 
           <div style={{ marginTop: 40, paddingTop: 32, borderTop: "1px solid var(--border)", display: "flex", gap: 28, alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ display: "flex" }}>
-              {[["MG","#d4e8da","#2d5a3d"],["JR","#dde8f4","#2d4a7a"],["AL","#f0e8d4","#7a4a2d"],["CP","#e8d4e8","#5a2d7a"]].map(([initials, bg, color]) => (
-                <div key={initials} style={{ width: 32, height: 32, borderRadius: "50%", background: bg, color, border: "2px solid var(--paper)", marginRight: -8, fontSize: 11, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center" }}>{initials}</div>
-              ))}
-            </div>
-            <div style={{ fontSize: 13, color: "var(--muted)", lineHeight: 1.5 }}>
-              <strong style={{ color: "var(--ink)", fontWeight: 600 }}>+4,200 personas</strong> ya generaron<br />su CV con resumika
-            </div>
+            <Stat n="MX · US · CA" l="Formato según el país" />
             <div style={{ width: 1, height: 32, background: "var(--border)" }} />
-            <Stat n="4.8/5" l="Calificación" />
+            <Stat n="Gratis" l="Tu primer CV" />
             <div style={{ width: 1, height: 32, background: "var(--border)" }} />
             <Stat n="3 min" l="Promedio" />
           </div>
