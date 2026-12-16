@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { stripe, STRIPE_PRICES } from "@/lib/stripe";
 import { checkoutLimiter, getIP, isRateLimited } from "@/lib/ratelimit";
-import { getVerifiedUserId } from "@/lib/authServer";
+import { getVerifiedUser } from "@/lib/authServer";
 import { supabaseAdmin } from "@/lib/supabaseAdmin";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +31,10 @@ export async function POST(req: NextRequest) {
     // Never trust a client-supplied userId for granting Pro — derive it from
     // the caller's verified session, if any (guest checkout is still allowed;
     // the webhook falls back to matching by email in that case).
-    const userId = await getVerifiedUserId(req, supabaseAdmin);
+    // Anonymous sessions (free CV without sign-up) are not permanent accounts,
+    // so they check out as guests and the webhook links Pro by email.
+    const verifiedUser = await getVerifiedUser(req, supabaseAdmin);
+    const userId = verifiedUser && !verifiedUser.isAnonymous ? verifiedUser.id : null;
 
     const priceId = STRIPE_PRICES[plan];
     if (!priceId) {

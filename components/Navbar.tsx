@@ -26,7 +26,7 @@ export default function Navbar() {
     // Links a Pro plan bought as a guest (profile keyed by email only) to
     // this account. Once per browser session so it isn't fired on every page.
     const claimProfile = (u: User | null | undefined) => {
-      if (!u) return;
+      if (!u || u.is_anonymous) return;
       try {
         const key = `profile-claim:${u.id}`;
         if (sessionStorage.getItem(key)) return;
@@ -35,12 +35,15 @@ export default function Navbar() {
       authFetch("/api/profile/claim", { method: "POST" }).catch(() => {});
     };
 
+    // An anonymous session (free CV made without sign-up) is shown as signed
+    // out, so the navbar keeps offering "Registrarse" / "Iniciar sesión".
+    const visibleUser = (u: User | null | undefined) => (u && !u.is_anonymous ? u : null);
     supabase.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user ?? null);
+      setUser(visibleUser(data.session?.user));
       claimProfile(data.session?.user);
     });
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_e, session) => {
-      setUser(session?.user ?? null);
+      setUser(visibleUser(session?.user));
       claimProfile(session?.user);
     });
     return () => subscription.unsubscribe();

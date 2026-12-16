@@ -61,7 +61,11 @@ export function AuthModal({ initialTab = "register", onClose }: AuthModalProps) 
           password,
           options: {
             data: { username: username.trim() || undefined },
-            emailRedirectTo: "https://resumika.com",
+            // Come back to the page the user signed up from (e.g. /crear, where
+            // their filled form waits in localStorage), not to the home page.
+            emailRedirectTo: typeof window !== "undefined"
+              ? `${window.location.origin}${window.location.pathname}`
+              : "https://resumika.com",
           },
         });
         if (error) throw error;

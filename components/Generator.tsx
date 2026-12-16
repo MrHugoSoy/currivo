@@ -9,6 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { authFetch, getAccessToken } from "@/lib/authFetch";
 import { saveCVText } from "@/app/editar/actions";
 import { isEffectivelyPro } from "@/lib/pro";
+import { track, getUtmSource } from "@/lib/track";
 
 const ADMIN_EMAILS = ["hugoivanrf@gmail.com"];
 
@@ -127,6 +128,8 @@ export interface CVFormData {
   educacion?: EducacionEntry[];
   vacante?: string;
   idiomaCv?: "en" | "fr";
+  // Quick mode: current CV pasted as text, or experience in the user's own words.
+  textoLibre?: string;
 }
 const DEFAULT_FORM: CVFormData = {
   nombre: "", puesto: "", ciudad: "", email: "", telefono: "",
@@ -137,7 +140,7 @@ const DEFAULT_FORM: CVFormData = {
   redesSociales: [], habilidades: [],
   educacion: [{ carrera: "", institucion: "", anio: "" }],
   certificaciones: [], disponibilidad: "Inmediata", vacante: "",
-  idiomaCv: "en",
+  idiomaCv: "en", textoLibre: "",
 };
 
 interface GeneratorProps { initialData?: Record<string, unknown>; editSlug?: string; }
@@ -173,6 +176,12 @@ export default function Generator({ initialData, editSlug }: GeneratorProps = {}
   const [isAdmin, setIsAdmin] = useState(false);
   const [isPro, setIsPro] = useState(false);
   const [userId, setUserId] = useState<string | undefined>(undefined);
+  // True for a Supabase anonymous session: the free CV is made without sign-up,
+  // and the user is asked for an email only to save it / download the PDF.
+  const [isAnonymous, setIsAnonymous] = useState(false);
+  // Quick mode (default for new CVs): 4 fields + one free-text box. The full
+  // 8-section form stays one click away under "Agregar más detalles".
+  const [quickMode, setQuickMode] = useState(!editSlug && !initialData);
   const [authLoaded, setAuthLoaded] = useState(false);
   const [showAuth, setShowAuth] = useState<"register" | "login" | null>(null);
   const [showVacante, setShowVacante] = useState(false);
@@ -188,6 +197,7 @@ export default function Generator({ initialData, editSlug }: GeneratorProps = {}
       const user = data.session?.user;
       setIsAdmin(ADMIN_EMAILS.includes(user?.email ?? ""));
       setUserId(user?.id);
+      setIsAnonymous(user?.is_anonymous === true);
       setAuthLoaded(true);
       if (user?.id) {
         const { data: profile } = await supabase.from("profiles").select("is_pro, pro_plan, pro_expires_at").eq("user_id", user.id).single();
@@ -197,6 +207,7 @@ export default function Generator({ initialData, editSlug }: GeneratorProps = {}
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_e, session) => {
       setIsAdmin(ADMIN_EMAILS.includes(session?.user?.email ?? ""));
       setUserId(session?.user?.id);
+      setIsAnonymous(session?.user?.is_anonymous === true);
       setAuthLoaded(true);
       if (session?.user?.id) {
         const { data: profile } = await supabase.from("profiles").select("is_pro, pro_plan, pro_expires_at").eq("user_id", session.user.id).single();
@@ -207,6 +218,8 @@ export default function Generator({ initialData, editSlug }: GeneratorProps = {}
     });
     return () => subscription.unsubscribe();
   }, []);
+
+  useEffect(() => { if (!editSlug) track("crear_view"); }, [editSlug]);
 
   // Detect existing draft once auth loads (only for logged-in users, not in edit mode)
   useEffect(() => {
@@ -311,21 +324,38 @@ export default function Generator({ initialData, editSlug }: GeneratorProps = {}
   };
 
   const handleGenerate = async () => {
-    if (authLoaded && !userId) {
-      localStorage.setItem("resumika_pending_form", JSON.stringify(form));
-      setPendingAutoSubmit(true);
-      setShowAuth("register");
+    // Validate before anything else, so nobody is asked for an account (or
+    // waits) only to learn a field was missing.
+    if (!form.nombre || !form.puesto) { setError("Por favor completa nombre y puesto deseado."); return; }
+    const hasFreeText = (form.textoLibre ?? "").trim().length >= 30;
+    if (!form.sinExperiencia && !hasFreeText && form.experiencias.every(e => !e.descripcion.trim())) {
+      setError(quickMode
+        ? "Pega tu CV actual o cuéntanos tu experiencia en unas líneas, o marca que no tienes experiencia."
+        : "Describe al menos una experiencia, o marca que no tienes experiencia.");
       return;
     }
-    if (!form.nombre || !form.puesto) { setError("Por favor completa nombre y puesto deseado."); return; }
-    if (!form.sinExperiencia && form.experiencias.every(e => !e.descripcion.trim())) {
-      setError("Describe al menos una experiencia, o marca que no tienes experiencia."); return;
-    }
     setError(null); setLimitReached(false); setLoading(true);
+    track("generate_click", { quick: quickMode });
     try {
+      // No account needed for the free CV: start an anonymous Supabase session.
+      // If anonymous sign-ins are off in Supabase, fall back to the old flow.
+      const { data: { session } } = await supabase.auth.getSession();
+      let currentUserId = session?.user?.id;
+      if (!currentUserId) {
+        const { data: anonData, error: anonError } = await supabase.auth.signInAnonymously();
+        if (anonError || !anonData.user) {
+          localStorage.setItem("resumika_pending_form", JSON.stringify(form));
+          setPendingAutoSubmit(true);
+          setShowAuth("register");
+          return;
+        }
+        currentUserId = anonData.user.id;
+        setUserId(currentUserId);
+        setIsAnonymous(true);
+      }
       const res = await authFetch("/api/generate", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, editSlug: editSlug ?? undefined, userId }),
+        body: JSON.stringify({ ...form, editSlug: editSlug ?? undefined, userId: currentUserId, utmSource: getUtmSource() }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -333,6 +363,7 @@ export default function Generator({ initialData, editSlug }: GeneratorProps = {}
         throw new Error(data.error || "Error generando CV");
       }
       setResult(data.cv); setInitialCvText(null); setSlug(data.slug ?? null);
+      track("cv_generated", { quick: quickMode });
       if (userId) { try { localStorage.removeItem(`resumika_draft_${userId}`); } catch {} }
       setDraftBanner(false);
       setTimeout(() => previewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
@@ -372,6 +403,42 @@ export default function Generator({ initialData, editSlug }: GeneratorProps = {}
     padding: "9px 12px", fontFamily: "inherit", fontSize: 12,
     color: "rgba(248,245,239,.9)", outline: "none",
   };
+
+  const generateControls = (
+    <>
+                {error && <p style={{ fontSize: 12, color: "#f87171", marginBottom: 8 }}>{error}</p>}
+                {limitReached && (
+                  <div style={{ background: "rgba(74,144,96,.1)", border: "1px solid rgba(74,144,96,.3)", borderRadius: 8, padding: "14px 16px", marginBottom: 10 }}>
+                    <p style={{ fontSize: 13, color: "rgba(248,245,239,.9)", marginBottom: 10, lineHeight: 1.5 }}>
+                      {vacanteActiva
+                        ? "Ya usaste tu CV gratis. Con Pro puedes adaptar tu CV a esta vacante — y a cada vacante a la que apliques, sin límite."
+                        : "Ya usaste tu CV gratis. Con Pro generas CVs ilimitados y los adaptas con IA a cada vacante a la que apliques."}
+                    </p>
+                    <a href="/#precios" style={{ display: "inline-block", background: "var(--green-mid)", color: "#fff", borderRadius: 6, padding: "8px 18px", fontSize: 12, fontWeight: 500, textDecoration: "none" }}>
+                      Ver planes →
+                    </a>
+                  </div>
+                )}
+                <button onClick={handleGenerate} disabled={loading || limitReached}
+                  style={{ width: "100%", background: "var(--green-mid)", color: "#fff", border: "none", borderRadius: 8, padding: 14, fontSize: 13, fontWeight: 500, fontFamily: "inherit", cursor: (loading || limitReached) ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, opacity: (loading || limitReached) ? 0.4 : 1, transition: "background .2s" }}>
+                  {loading ? <><Spinner />Generando...</>
+                    : editSlug ? <>✦ Actualizar mi CV</>
+                    : vacanteActiva ? <>🎯 Generar CV optimizado para la vacante</>
+                    : <>✦ Generar CV para {selectedMarket.flag} {selectedMarket.label}</>}
+                </button>
+                {userId && !editSlug && (
+                  <button onClick={handleSaveDraft}
+                    style={{ width: "100%", background: "none", color: draftSavedAt ? "#7dd4a0" : "rgba(255,255,255,.32)", border: "1px solid rgba(255,255,255,.1)", borderRadius: 8, padding: "10px", fontSize: 12, fontFamily: "inherit", cursor: "pointer", marginTop: 8, transition: "color .2s, border-color .2s", borderColor: draftSavedAt ? "rgba(74,144,96,.35)" : "rgba(255,255,255,.1)" }}>
+                    {draftSavedAt ? "✓ Borrador guardado" : "Guardar borrador"}
+                  </button>
+                )}
+                {!isAdmin && <p style={{ textAlign: "center", fontSize: 9, color: "rgba(255,255,255,.18)", marginTop: 8, letterSpacing: "0.5px" }}>El primero es gratis · Sin tarjeta · Sin registro</p>}
+                <p style={{ textAlign: "center", fontSize: 9, color: "rgba(255,255,255,.18)", marginTop: 6, letterSpacing: "0.5px" }}>
+                  🔒 No vendemos tus datos ·{" "}
+                  <a href="/privacidad" style={{ color: "rgba(255,255,255,.32)" }}>Política de privacidad</a>
+                </p>
+    </>
+  );
 
   const TOTAL_STEPS = 8;
   const steps = [
@@ -520,6 +587,49 @@ export default function Generator({ initialData, editSlug }: GeneratorProps = {}
             {/* FORM COL */}
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
 
+              {quickMode ? (
+                <>
+                  {/* ── MODO RÁPIDO ── */}
+                  <FB step={1} total={2} title={isMx ? "Lo básico" : isUs ? "The basics" : "The basics / L'essentiel"} icon={BLOCK_META.personal.icon} iconBg={BLOCK_META.personal.color}>
+                    <FR>
+                      <F label={isMx ? "Nombre completo" : isUs ? "Full Name" : "Full Name / Nom complet"} placeholder={sampleNames[form.mercado]} value={form.nombre} onChange={set("nombre")} />
+                      <F label={isMx ? "Puesto deseado" : isUs ? "Job Title" : "Job Title / Titre"} placeholder={samplePuestos[form.mercado]} value={form.puesto} onChange={set("puesto")} />
+                    </FR>
+                    <FR>
+                      <F label={isMx ? "Ciudad" : isUs ? "City, State" : "City, Province"} placeholder={isMx ? "León, Gto." : isUs ? "Austin, TX" : "Toronto, ON"} value={form.ciudad} onChange={set("ciudad")} />
+                      <F label="Email" placeholder={sampleEmail} value={form.email} onChange={set("email")} />
+                    </FR>
+                  </FB>
+
+                  <FB step={2} total={2} title={isMx ? "Tu experiencia" : "Your experience / Votre expérience"} icon={BLOCK_META.experiencia.icon} iconBg={BLOCK_META.experiencia.color}>
+                    <label style={{ display: "block", fontSize: 11, color: "rgba(255,255,255,.38)", marginBottom: 5 }}>
+                      {isMx
+                        ? "Pega tu CV actual o cuéntanos tu experiencia con tus palabras"
+                        : "Pega tu CV actual (en español está bien) o cuéntanos tu experiencia — la IA lo convierte al formato de " + selectedMarket.label}
+                    </label>
+                    <textarea
+                      value={form.textoLibre ?? ""}
+                      onChange={e => setForm(f => ({ ...f, textoLibre: e.target.value }))}
+                      onFocus={() => track("quick_text_focus")}
+                      rows={10}
+                      maxLength={8000}
+                      placeholder={"Ej.\nDiseñadora gráfica en Agencia Pixel, León, 2019 – hoy: identidad de marca para 30 clientes, coordino a 2 diseñadores.\nLic. en Diseño Gráfico, Universidad de Guanajuato, 2018.\nInglés intermedio. Illustrator, Photoshop, Figma."}
+                      style={{ ...fieldBase, resize: "vertical", lineHeight: 1.6, marginBottom: 10 }}
+                    />
+                    <label style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, cursor: "pointer" }}>
+                      <input type="checkbox" checked={form.sinExperiencia ?? false} onChange={e => setForm(f => ({ ...f, sinExperiencia: e.target.checked }))} style={{ accentColor: "var(--green-mid)", width: 14, height: 14 }} />
+                      <span style={{ fontSize: 11, color: "rgba(255,255,255,.45)" }}>{isUs ? "I have no work experience" : "No tengo experiencia laboral"}</span>
+                    </label>
+                    {generateControls}
+                  </FB>
+
+                  <button type="button" onClick={() => { setQuickMode(false); track("quick_expand"); }}
+                    style={{ background: "none", border: "1px dashed rgba(255,255,255,.14)", borderRadius: 8, padding: "12px 14px", color: "rgba(255,255,255,.5)", fontSize: 12, fontFamily: "inherit", cursor: "pointer", textAlign: "left" }}>
+                    ＋ {isMx ? "Agregar más detalles (opcional): foto, idiomas, educación, plantilla, tono…" : "Add more details (optional): languages, education, template, tone…"}
+                  </button>
+                </>
+              ) : (
+                <>
               {/* 1. DATOS PERSONALES */}
               <FB step={1} total={TOTAL_STEPS} title={steps[0]} icon={BLOCK_META.personal.icon} iconBg={BLOCK_META.personal.color}>
                 <FR>
@@ -583,6 +693,9 @@ export default function Generator({ initialData, editSlug }: GeneratorProps = {}
 
               {/* 2. EXPERIENCIA */}
               <FB step={2} total={TOTAL_STEPS} title={steps[1]} icon={BLOCK_META.experiencia.icon} iconBg={BLOCK_META.experiencia.color}>
+                {(form.textoLibre ?? "").trim() && (
+                  <F label={isMx ? "Texto de tu CV (modo rápido)" : "Your CV text (quick mode)"} placeholder="" value={form.textoLibre ?? ""} onChange={e => setForm(f => ({ ...f, textoLibre: e.target.value }))} textarea />
+                )}
                 <label style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14, cursor: "pointer" }}>
                   <input type="checkbox" checked={form.sinExperiencia ?? false} onChange={e => setForm(f => ({ ...f, sinExperiencia: e.target.checked }))} style={{ accentColor: "var(--green-mid)", width: 14, height: 14 }} />
                   <span style={{ fontSize: 11, color: "rgba(255,255,255,.45)" }}>{isUs ? "I have no work experience" : "No tengo experiencia laboral"}</span>
@@ -717,72 +830,19 @@ export default function Generator({ initialData, editSlug }: GeneratorProps = {}
                   </div>
                 </div>
 
-                {error && <p style={{ fontSize: 12, color: "#f87171", marginBottom: 8 }}>{error}</p>}
-                {limitReached && (
-                  <div style={{ background: "rgba(74,144,96,.1)", border: "1px solid rgba(74,144,96,.3)", borderRadius: 8, padding: "14px 16px", marginBottom: 10 }}>
-                    <p style={{ fontSize: 13, color: "rgba(248,245,239,.9)", marginBottom: 10, lineHeight: 1.5 }}>
-                      {vacanteActiva
-                        ? "Ya usaste tu CV gratis. Con Pro puedes adaptar tu CV a esta vacante — y a cada vacante a la que apliques, sin límite."
-                        : "Ya usaste tu CV gratis. Con Pro generas CVs ilimitados y los adaptas con IA a cada vacante a la que apliques."}
-                    </p>
-                    <a href="/#precios" style={{ display: "inline-block", background: "var(--green-mid)", color: "#fff", borderRadius: 6, padding: "8px 18px", fontSize: 12, fontWeight: 500, textDecoration: "none" }}>
-                      Ver planes →
-                    </a>
-                  </div>
-                )}
-                <button onClick={handleGenerate} disabled={loading || limitReached}
-                  style={{ width: "100%", background: "var(--green-mid)", color: "#fff", border: "none", borderRadius: 8, padding: 14, fontSize: 13, fontWeight: 500, fontFamily: "inherit", cursor: (loading || limitReached) ? "not-allowed" : "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, opacity: (loading || limitReached) ? 0.4 : 1, transition: "background .2s" }}>
-                  {loading ? <><Spinner />Generando...</>
-                    : editSlug ? <>✦ Actualizar mi CV</>
-                    : vacanteActiva ? <>🎯 Generar CV optimizado para la vacante</>
-                    : <>✦ Generar CV para {selectedMarket.flag} {selectedMarket.label}</>}
-                </button>
-                {userId && !editSlug && (
-                  <button onClick={handleSaveDraft}
-                    style={{ width: "100%", background: "none", color: draftSavedAt ? "#7dd4a0" : "rgba(255,255,255,.32)", border: "1px solid rgba(255,255,255,.1)", borderRadius: 8, padding: "10px", fontSize: 12, fontFamily: "inherit", cursor: "pointer", marginTop: 8, transition: "color .2s, border-color .2s", borderColor: draftSavedAt ? "rgba(74,144,96,.35)" : "rgba(255,255,255,.1)" }}>
-                    {draftSavedAt ? "✓ Borrador guardado" : "Guardar borrador"}
-                  </button>
-                )}
-                {!isAdmin && <p style={{ textAlign: "center", fontSize: 9, color: "rgba(255,255,255,.18)", marginTop: 8, letterSpacing: "0.5px" }}>El primero es gratis · Sin tarjeta · Sin registro</p>}
-                <p style={{ textAlign: "center", fontSize: 9, color: "rgba(255,255,255,.18)", marginTop: 6, letterSpacing: "0.5px" }}>
-                  🔒 No vendemos tus datos ·{" "}
-                  <a href="/privacidad" style={{ color: "rgba(255,255,255,.32)" }}>Política de privacidad</a>
-                </p>
+                {generateControls}
               </FB>
+                </>
+              )}
             </div>
 
             {/* ── PREVIEW COL — STICKY ── */}
             <div className={`gen-preview-col${(loading || result) ? " gen-preview-col-active" : ""}`} ref={previewRef} style={{ position: "sticky", top: 72, maxHeight: "calc(100vh - 90px)", overflowY: "auto" }}>
               {result ? (
                 <>
-                  <GeneratedResult text={result} market={form.mercado} slug={slug} templateId={form.templateId} nombre={form.nombre} puesto={form.puesto} ciudad={form.ciudad} email={form.email} photoUrl={form.photoUrl} userId={userId} />
-                  {!userId && slug && (
-                    <div style={{ margin: "10px 0", padding: "20px 24px", background: "linear-gradient(135deg, var(--green-bg), #fff)", border: "1px solid rgba(45,90,61,.2)", borderRadius: 8 }}>
-                      <div style={{ fontSize: 28, marginBottom: 10 }}>📄</div>
-                      <p style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: 20, fontWeight: 600, color: "var(--ink)", margin: 0 }}>
-                        Guarda tu CV antes de perderlo
-                      </p>
-                      <p style={{ fontSize: 13, color: "var(--body)", lineHeight: 1.6, marginTop: 6, marginBottom: 0 }}>
-                        Regístrate gratis para editarlo, compartirlo con reclutadores y acceder desde cualquier dispositivo.
-                      </p>
-                      <div style={{ display: "flex", gap: 10, marginTop: 18, flexWrap: "wrap" }}>
-                        <button
-                          onClick={() => setShowAuth("register")}
-                          style={{ background: "var(--green)", color: "#fff", border: "none", borderRadius: 7, padding: "11px 22px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit" }}
-                        >
-                          Crear cuenta gratis →
-                        </button>
-                        <button
-                          onClick={() => setShowAuth("login")}
-                          style={{ background: "none", color: "var(--body)", border: "1px solid var(--border)", borderRadius: 7, padding: "11px 22px", fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}
-                        >
-                          Ya tengo cuenta
-                        </button>
-                      </div>
-                      <p style={{ fontSize: 11, color: "var(--hint)", textAlign: "center", marginTop: 12, marginBottom: 0 }}>
-                        ✓ Gratis para siempre · ✓ Sin tarjeta · ✓ Listo en 30 segundos
-                      </p>
-                    </div>
+                  <GeneratedResult text={result} market={form.mercado} slug={slug} templateId={form.templateId} nombre={form.nombre} puesto={form.puesto} ciudad={form.ciudad} email={form.email} photoUrl={form.photoUrl} userId={userId} isAnonymous={isAnonymous} />
+                  {isAnonymous && slug && (
+                    <SaveCvCard slug={slug} defaultEmail={form.email} onLogin={() => setShowAuth("login")} />
                   )}
                   {slug && <ShareCard slug={slug} market={form.mercado} />}
                 </>
@@ -1180,12 +1240,73 @@ function Spinner({ large }: { large?: boolean }) {
   const s = large ? 28 : 13;
   return <div style={{ width: s, height: s, borderRadius: "50%", border: "2px solid rgba(255,255,255,.15)", borderTopColor: "var(--green-mid)", animation: "spin .65s linear infinite", flexShrink: 0 }} />;
 }
-function GeneratedResult({ text, market, slug, templateId, nombre, puesto, ciudad, email, photoUrl, userId }: {
+// Links an email to the anonymous session that made the free CV. Supabase
+// emails a confirmation link; once clicked, the same user (and its CVs)
+// becomes a permanent account. Nothing waits on that click.
+async function saveAnonymousEmail(email: string, slug: string | null): Promise<{ ok: boolean; message?: string }> {
+  const clean = email.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) return { ok: false, message: "Escribe un correo válido." };
+  const redirect = `${window.location.origin}${slug ? `/crear?edit=${slug}` : "/crear"}`;
+  const { error } = await supabase.auth.updateUser({ email: clean }, { emailRedirectTo: redirect });
+  if (!error) { track("email_saved"); return { ok: true }; }
+  if (/already|registered|exists/i.test(error.message)) {
+    return { ok: false, message: "Ese correo ya tiene cuenta. Inicia sesión con él para guardar este CV ahí." };
+  }
+  return { ok: false, message: "No pudimos guardar tu correo ahora. Tu CV sigue aquí." };
+}
+
+function SaveCvCard({ slug, defaultEmail, onLogin }: { slug: string; defaultEmail?: string; onLogin: () => void }) {
+  const [email, setEmail] = useState(defaultEmail ?? "");
+  const [state, setState] = useState<"idle" | "saving" | "sent">("idle");
+  const [msg, setMsg] = useState<string | null>(null);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setState("saving"); setMsg(null);
+    const r = await saveAnonymousEmail(email, slug);
+    if (r.ok) setState("sent"); else { setState("idle"); setMsg(r.message ?? null); }
+  };
+  return (
+    <div style={{ margin: "10px 0", padding: "20px 24px", background: "linear-gradient(135deg, var(--green-bg), #fff)", border: "1px solid rgba(45,90,61,.2)", borderRadius: 8 }}>
+      <p style={{ fontFamily: "'Cormorant Garamond', serif", fontSize: 20, fontWeight: 600, color: "var(--ink)", margin: 0 }}>
+        {state === "sent" ? "Revisa tu correo" : "Guarda tu CV para editarlo después"}
+      </p>
+      {state === "sent" ? (
+        <p style={{ fontSize: 13, color: "var(--body)", lineHeight: 1.6, marginTop: 6, marginBottom: 0 }}>
+          Te mandamos un enlace a <strong>{email}</strong>. Al abrirlo, este CV queda guardado en tu cuenta. Mientras tanto, ya puedes descargarlo.
+        </p>
+      ) : (
+        <form onSubmit={submit} style={{ marginTop: 12 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <input type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder="tu@correo.com"
+              style={{ flex: "1 1 200px", background: "#fff", border: "1px solid var(--border)", borderRadius: 7, padding: "10px 12px", fontSize: 13, fontFamily: "inherit", color: "var(--ink)" }} />
+            <button type="submit" disabled={state === "saving"}
+              style={{ background: "var(--green)", color: "#fff", border: "none", borderRadius: 7, padding: "10px 18px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit" }}>
+              {state === "saving" ? "Guardando..." : "Guardar mi CV"}
+            </button>
+          </div>
+          {msg && <p style={{ fontSize: 12, color: "#b45309", marginTop: 8, marginBottom: 0 }}>{msg}</p>}
+          <p style={{ fontSize: 11, color: "var(--hint)", marginTop: 10, marginBottom: 0 }}>
+            Sin contraseña por ahora · <button type="button" onClick={onLogin} style={{ background: "none", border: "none", padding: 0, color: "var(--body)", textDecoration: "underline", cursor: "pointer", fontSize: 11, fontFamily: "inherit" }}>Ya tengo cuenta</button>
+          </p>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function GeneratedResult({ text, market, slug, templateId, nombre, puesto, ciudad, email, photoUrl, userId, isAnonymous }: {
   text: string; market: Market; slug: string | null; templateId: TemplateId;
   nombre: string; puesto: string; ciudad?: string; email?: string; photoUrl?: string; userId?: string;
+  isAnonymous?: boolean;
 }) {
   const m = MARKETS.find(x => x.id === market)!;
   const [pdfLoading, setPdfLoading] = useState(false);
+  // Anonymous users give an email once before the first download (no password,
+  // no waiting on the confirmation email), so the CV can be saved later.
+  const [askEmail, setAskEmail] = useState(false);
+  const [emailGiven, setEmailGiven] = useState(false);
+  const [gateEmail, setGateEmail] = useState(email ?? "");
+  const [gateMsg, setGateMsg] = useState<string | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [editedText, setEditedText] = useState(text);
@@ -1235,8 +1356,9 @@ function GeneratedResult({ text, market, slug, templateId, nombre, puesto, ciuda
     setIsEditing(false);
   };
 
-  const handleDownload = async () => {
+  const downloadPdf = async () => {
     if (!slug) return;
+    track("pdf_download");
     setPdfLoading(true); setPdfError(null);
     try {
       const res = await fetch("/api/pdf", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slug, template: templateId, photoUrl: photoUrl ?? undefined }) });
@@ -1247,6 +1369,25 @@ function GeneratedResult({ text, market, slug, templateId, nombre, puesto, ciuda
       URL.revokeObjectURL(url);
     } catch (e: unknown) { setPdfError(e instanceof Error ? e.message : "Error"); } finally { setPdfLoading(false); }
   };
+
+  const handleDownload = async () => {
+    if (!slug) return;
+    if (isAnonymous && !emailGiven) { setAskEmail(true); return; }
+    await downloadPdf();
+  };
+
+  const handleGateSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGateMsg(null);
+    const r = await saveAnonymousEmail(gateEmail, slug);
+    if (!r.ok && r.message === "Escribe un correo válido.") { setGateMsg(r.message); return; }
+    // Already-registered or temporary errors never block the download.
+    if (!r.ok && r.message) setGateMsg(r.message);
+    setEmailGiven(true);
+    setAskEmail(false);
+    await downloadPdf();
+  };
+
 
   return (
     <>
@@ -1310,6 +1451,22 @@ function GeneratedResult({ text, market, slug, templateId, nombre, puesto, ciuda
       {/* ── Actions ── */}
       {!isEditing && (
         <div style={{ padding: "16px", background: "var(--warm)", borderTop: "1px solid var(--border)" }}>
+          {askEmail && (
+            <form onSubmit={handleGateSubmit} style={{ marginBottom: 14, padding: 14, background: "var(--paper)", border: "1px solid rgba(42,82,54,.3)", borderRadius: 10 }}>
+              <p style={{ fontSize: 13, color: "var(--ink)", fontWeight: 500, margin: "0 0 4px" }}>¿A qué correo te mandamos tu CV?</p>
+              <p style={{ fontSize: 11, color: "var(--muted)", margin: "0 0 10px" }}>Así lo guardas y lo puedes editar después. La descarga empieza de inmediato.</p>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <input type="email" required value={gateEmail} onChange={e => setGateEmail(e.target.value)} placeholder="tu@correo.com"
+                  style={{ flex: "1 1 200px", background: "#fff", border: "1px solid var(--border)", borderRadius: 7, padding: "10px 12px", fontSize: 13, fontFamily: "inherit", color: "var(--ink)" }} />
+                <button type="submit" disabled={pdfLoading}
+                  style={{ background: "var(--surface-dark)", color: "#fff", border: "none", borderRadius: 7, padding: "10px 18px", fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit" }}>
+                  {pdfLoading ? "Generando..." : "Descargar PDF"}
+                </button>
+              </div>
+              {gateMsg && <p style={{ fontSize: 12, color: "#b45309", marginTop: 8, marginBottom: 0 }}>{gateMsg}</p>}
+            </form>
+          )}
+          {!askEmail && gateMsg && <p style={{ fontSize: 12, color: "#b45309", margin: "0 0 10px" }}>{gateMsg}</p>}
           <p style={{ fontSize: 9, letterSpacing: "2px", textTransform: "uppercase", color: "var(--hint)", marginBottom: 12, fontWeight: 600 }}>¿Qué quieres hacer?</p>
           <div className="actions-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
             <button onClick={handleDownload} disabled={pdfLoading || !slug}
