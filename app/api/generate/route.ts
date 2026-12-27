@@ -8,6 +8,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { TEMPLATES } from "@/lib/templates/types";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -643,8 +644,8 @@ export async function POST(req: NextRequest) {
     const prompt = buildPrompt({ ...body, languages: langStr });
 
     const message = await client.messages.create({
-      model: "claude-sonnet-4-5",
-      max_tokens: body.mercado === "ca" ? 2000 : 1500,
+      model: "claude-sonnet-5-6",
+      max_tokens: 6000, // incluye el razonamiento del modelo, no solo el texto del CV
       messages: [{ role: "user", content: prompt }],
     });
 

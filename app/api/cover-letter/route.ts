@@ -7,6 +7,7 @@ import { supabaseAdmin } from "@/lib/supabaseAdmin";
 import { coverLetterSchema } from "@/lib/validators";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
 
@@ -152,8 +153,8 @@ export async function POST(req: NextRequest) {
     const prompt = buildPrompt(body as Record<string, unknown>);
 
     const message = await client.messages.create({
-      model: "claude-sonnet-4-5",
-      max_tokens: 1000,
+      model: "claude-sonnet-5-6",
+      max_tokens: 3000,
       messages: [{ role: "user", content: prompt }],
     });
 
