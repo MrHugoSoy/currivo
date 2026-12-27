@@ -18,6 +18,8 @@ export default function Footer() {
         <div style={{ display: "flex", gap: 28, flexWrap: "wrap", justifyContent: "center" }}>
           <a href="/nosotros"    className="footer-link">Nosotros</a>
           <a href="/guias"       className="footer-link">Guías</a>
+          <a href="/precios"     className="footer-link">Precios</a>
+          <a href="/carta"       className="footer-link">Carta de presentación</a>
           <a href="/comparacion" className="footer-link">Comparación</a>
           <a href="/#faq"        className="footer-link">Preguntas frecuentes</a>
           <a href="/terminos"   className="footer-link">Términos</a>
