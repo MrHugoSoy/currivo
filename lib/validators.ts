@@ -4,6 +4,7 @@ const MAX_SHORT  = 100;
 const MAX_MEDIUM = 300;
 const MAX_LONG   = 1000;
 const MAX_VACANTE = 3000;
+const MAX_TEXTO_LIBRE = 8000;
 
 function sanitize(str: string): string {
   return str
@@ -29,6 +30,10 @@ export const generateSchema = z.object({
   disponibilidad: z.string().max(30).optional(),
   voluntariado:  z.string().max(MAX_LONG).optional().transform(v => v ? sanitize(v) : v),
   vacante:       z.string().max(MAX_VACANTE).optional().transform(v => v ? sanitize(v) : v),
+  // Quick mode: the user pastes their current CV or describes their experience
+  // in their own words, instead of filling each section.
+  textoLibre:    z.string().max(MAX_TEXTO_LIBRE).optional().transform(v => v ? sanitize(v) : v),
+  utmSource:     z.string().max(60).optional(),
   certificaciones: z.array(z.object({
     nombre:      z.string().max(MAX_SHORT).transform(sanitize),
     institucion: z.string().max(MAX_SHORT).optional().transform(v => v ? sanitize(v) : v),

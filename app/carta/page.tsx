@@ -49,7 +49,7 @@ export default function CartaPage() {
   useEffect(() => {
     supabase.auth.getSession().then(async ({ data }) => {
       const user = data.session?.user;
-      if (!user) { router.replace("/"); return; }
+      if (!user || user.is_anonymous) { router.replace("/"); return; }
       setUserId(user.id);
       const email = user.email ?? "";
 

@@ -64,3 +64,21 @@ components/
 4. Copia la key y pégala en `.env.local`
 
 > ⚠️ Nunca subas tu `.env.local` al repositorio. Ya está en `.gitignore`.
+
+## Flujo rápido y CV sin registro (dic 2026)
+
+`/crear` abre en **modo rápido** (nombre, puesto, ciudad, email y un cuadro para pegar el CV actual o describir la experiencia). El formulario completo sigue disponible con "Agregar más detalles".
+
+El CV gratis se genera **sin registro**: al pulsar Generar se crea una sesión anónima de Supabase. Antes de la primera descarga se pide un correo (sin contraseña ni espera); Supabase manda un enlace de confirmación y, al abrirlo, la misma cuenta (con su CV) queda permanente.
+
+### Pasos en los paneles antes de desplegar
+
+1. **Supabase → Authentication → Sign In / Providers → Allow anonymous sign-ins**: activarlo. Si está apagado, la app vuelve sola al flujo anterior (registro antes de generar).
+2. **Supabase → Authentication → Attack Protection**: activar CAPTCHA (Turnstile) es recomendable para sesiones anónimas. Si lo activas, hay que pasar el `captchaToken` en `signInAnonymously` (no incluido en este cambio).
+3. **Supabase → Authentication → Emails → SMTP Settings**: usar SMTP propio (Resend con `hola@resumika.com`). El SMTP por defecto de Supabase solo entrega a miembros del equipo, así que los correos de confirmación no llegarían a usuarios reales.
+4. **Supabase → Authentication → URL Configuration → Redirect URLs**: incluir `https://resumika.com/**` para que los enlaces de confirmación regresen a `/crear`.
+5. **Supabase → SQL Editor**: ejecutar `db/2026-12-funnel-events.sql` (tabla del embudo). Trae consultas de ejemplo para ver el embudo y los CVs por canal.
+
+### Medición
+
+Eventos en `public.funnel_events`: `crear_view`, `quick_text_focus`, `quick_expand`, `generate_click`, `cv_generated`, `email_saved`, `pdf_download`, `pago_view`, `checkout_start`. Los enlaces de difusión deben llevar `?utm_source=tiktok` (o `facebook`, `canadasurvivalguide`, etc.); el canal también se guarda en `cvs.form_data.utmSource`.

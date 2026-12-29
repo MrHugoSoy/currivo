@@ -91,7 +91,7 @@ export default function PerfilPage() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       const u = data.session?.user ?? null;
-      if (!u) { router.replace("/"); return; }
+      if (!u || u.is_anonymous) { router.replace("/"); return; }
       setUser(u);
       setUsername(u.user_metadata?.username ?? "");
       setAvatarUrl(u.user_metadata?.avatar_url ?? null);

@@ -3,6 +3,7 @@ import { useState, Suspense, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { authFetch } from "@/lib/authFetch";
+import { track } from "@/lib/track";
 import Logo from "@/components/Logo";
 
 const PLANS = {
@@ -111,15 +112,17 @@ function CheckoutContent() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    track("pago_view", { plan: planKey });
     supabase.auth.getSession().then(({ data }) => {
       const user = data.session?.user;
       if (user) setEmail(user.email ?? "");
     });
-  }, []);
+  }, [planKey]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!email) { setError("Por favor ingresa tu correo electrónico."); return; }
+    track("checkout_start", { plan: planKey });
     setLoading(true);
     setError(null);
     try {

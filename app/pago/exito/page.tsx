@@ -12,7 +12,7 @@ function ExitoContent() {
   const [hasSession, setHasSession] = useState<boolean | null>(null);
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setHasSession(!!data.session));
+    supabase.auth.getSession().then(({ data }) => setHasSession(!!data.session && !data.session.user.is_anonymous));
   }, []);
 
   useEffect(() => {
